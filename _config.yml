@@ -3,7 +3,7 @@ email: jiacheng@example.com
 description: >-
   记录开发、学习与生活的点滴。Android 与 iOS 开发者，喜欢折腾技术，热爱读书与摄影。
 baseurl: "" # e.g. /blog
-url: "https://caelanyang.github.io"
+url: "https://jiacheng.site"
 locale: zh-CN
 
 # Date format for posts
