@@ -4,9 +4,6 @@
 @import "minimal-mistakes/skins/default"; // skin: change to your preferred one
 @import "minimal-mistakes"; // main partials
 
-// Import custom themes
-@import "themes";
-
 // Your overrides (safe for updates)
 // 示例：调整正文行高与代码块间距
 body { line-height: 1.75; }
