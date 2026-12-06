@@ -74,7 +74,7 @@ pre, code { font-size: 0.95em; }
 }
 
 // Hide popover before polyfill loads in older browsers lacking :popover-open
-@supports not selector(:popover-open) {
+@supports not #{"selector(:popover-open)"} {
   .theme-selector[popover]:not(.\:popover-open) {
     display: none;
   }
