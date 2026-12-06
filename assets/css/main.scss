@@ -18,22 +18,34 @@ pre, code { font-size: 0.95em; }
 }
 
 .theme-toggle {
+  anchor-name: --theme-toggle;
   background: #fff;
   border: 2px solid #ddd;
   border-radius: 50%;
   width: 48px;
   height: 48px;
+  padding: 0;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  transition: all 0.3s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
   color: #333;
-  
+
   &:hover {
-    transform: translateY(-2px);
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #007bff;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle:hover {
+    transform: translateY(-2px);
   }
 }
 
@@ -51,65 +63,158 @@ pre, code { font-size: 0.95em; }
 }
 
 // Dark theme icon states
-.theme-dark .sun-icon {
+.theme-dark .sun-icon,
+.theme-neon .sun-icon {
   opacity: 0;
 }
 
-.theme-dark .moon-icon {
+.theme-dark .moon-icon,
+.theme-neon .moon-icon {
   opacity: 1;
 }
 
-.theme-selector {
-  position: absolute;
-  bottom: 60px;
-  left: 0;
+// Hide popover before polyfill loads in older browsers lacking :popover-open
+@supports not selector(:popover-open) {
+  .theme-selector[popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.theme-selector[popover] {
+  position: fixed;
+  inset: auto auto 80px 20px;
+  margin: 0;
+  padding: 0;
   background: #fff;
   border: 2px solid #ddd;
   border-radius: 8px;
   min-width: 120px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
   opacity: 0;
-  visibility: hidden;
-  transform: translateY(10px);
-  transition: all 0.3s ease;
-  
-  &.active {
-    opacity: 1;
-    visibility: visible;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.25s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.theme-selector[popover]:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+}
+
+// Progressive enhancement: tether popover to trigger via CSS Anchor Positioning
+@supports (position-area: block-start) {
+  .theme-selector[popover] {
+    position-anchor: --theme-toggle;
+    inset: auto;
+    margin: 0 0 12px 0;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-selector[popover] {
+    transform: translateY(10px);
+  }
+
+  .theme-selector[popover]:is(:popover-open, .\:popover-open) {
     transform: translateY(0);
   }
 }
 
+@starting-style {
+  .theme-selector[popover]:is(:popover-open, .\:popover-open) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .theme-selector[popover]:is(:popover-open, .\:popover-open) {
+      transform: translateY(10px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-selector[popover] {
+    transition-duration: 0.1s;
+  }
+}
+
 .theme-option {
+  display: block;
+  width: 100%;
+  margin: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #eee;
   padding: 12px 16px;
   cursor: pointer;
-  border-bottom: 1px solid #eee;
-  transition: background-color 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  font-family: inherit;
   font-size: 14px;
+  line-height: 1.4;
   color: #333;
-  
+
   &:hover {
     background-color: #f5f5f5;
   }
-  
+
+  &:focus-visible {
+    outline: 2px solid #007bff;
+    outline-offset: -2px;
+  }
+
   &:last-child {
     border-bottom: none;
   }
-  
+
   &.active {
     background-color: #007bff;
-    color: white;
-    
+    color: #fff;
+
     &:hover {
       background-color: #007bff;
     }
   }
 }
 
-/* Dark theme footer */
-.theme-dark .page__footer {
-  background-color: #1a1a1a;
-  color: #fff;
+/* Dark & Neon theme switcher and footer */
+.theme-dark,
+.theme-neon {
+  .theme-toggle {
+    background: #242424;
+    border-color: #444;
+    color: #f5f5f5;
+  }
+
+  .theme-selector[popover] {
+    background: #242424;
+    border-color: #444;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  .theme-option {
+    color: #e5e5e5;
+    border-bottom-color: #383838;
+
+    &:hover {
+      background-color: #333;
+    }
+
+    &.active {
+      background-color: #007bff;
+      color: #fff;
+    }
+  }
+
+  .page__footer {
+    background-color: #1a1a1a;
+    color: #fff;
+  }
 }
 
 // Responsive adjustments
@@ -118,9 +223,19 @@ pre, code { font-size: 0.95em; }
     bottom: 80px; // Above potential mobile navigation
     left: 15px;
   }
-  
+
   .theme-toggle {
     width: 44px;
     height: 44px;
+  }
+
+  .theme-selector[popover] {
+    inset: auto auto 136px 15px;
+  }
+
+  @supports (position-area: block-start) {
+    .theme-selector[popover] {
+      inset: auto;
+    }
   }
 }

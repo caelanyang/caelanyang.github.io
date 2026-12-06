@@ -64,11 +64,11 @@ classes: wide moments-page
           {% endfor %}
           
           {% if valid_pictures.size > 0 %}
-          <div class="moment-images {% if valid_pictures.size == 1 %}single-image{% elsif valid_pictures.size <= 3 %}few-images{% else %}many-images{% endif %}" data-images="{{ valid_pictures | jsonify | escape }}">
+          <div class="moment-images {% if valid_pictures.size == 1 %}single-image{% elsif valid_pictures.size <= 3 %}few-images{% else %}many-images{% endif %}">
             {% for image in valid_pictures %}
-            <div class="moment-image" data-index="{{ forloop.index0 }}" data-src="{{ image | relative_url }}">
+            <button type="button" class="moment-image" data-index="{{ forloop.index0 }}" data-src="{{ image | relative_url }}" aria-label="查看第 {{ forloop.index }} 张图片">
               <img src="{{ image | relative_url }}" alt="Moment image" loading="lazy">
-            </div>
+            </button>
             {% endfor %}
           </div>
           {% endif %}
@@ -106,114 +106,177 @@ classes: wide moments-page
   </div>
 </div>
 
-<!-- Image Modal -->
-<div id="imageModal" class="image-modal">
-  <span class="modal-close" onclick="closeImageModal()">&times;</span>
-  <img class="modal-content" id="modalImage">
-  <div class="modal-nav">
-    <button id="prevBtn" onclick="changeImage(-1)">‹</button>
-    <button id="nextBtn" onclick="changeImage(1)">›</button>
+<!-- Image Modal (native <dialog> with light-dismiss & top-layer transitions) -->
+<dialog id="imageModal" class="image-modal" closedby="any" aria-label="图片预览">
+  <div class="modal-stage">
+    <button type="button" id="closeModalBtn" class="modal-close" aria-label="关闭预览" autofocus>&times;</button>
+    <img class="modal-content" id="modalImage" alt="Moments 图片预览">
+    <div class="modal-nav">
+      <button type="button" id="prevBtn" aria-label="上一张">‹</button>
+      <button type="button" id="nextBtn" aria-label="下一张">›</button>
+    </div>
   </div>
-  <div class="modal-counter">
+  <div class="modal-counter" aria-live="polite">
     <span id="imageCounter"></span>
   </div>
-</div>
+</dialog>
 
 <script>
-let currentImageIndex = 0;
-let currentImages = [];
+(function() {
+  var currentImageIndex = 0;
+  var currentImages = [];
+  var supportsDisplayTransition;
 
-// Initialize image click handlers when DOM is ready
-document.addEventListener('DOMContentLoaded', function() {
-  // Add click handlers to all moment images
-  document.querySelectorAll('.moment-image').forEach(function(imageDiv) {
-    imageDiv.addEventListener('click', function() {
-      const imageSrc = this.getAttribute('data-src');
-      const index = parseInt(this.getAttribute('data-index'));
-      const imagesContainer = this.closest('.moment-images');
-      const imagesJson = imagesContainer.getAttribute('data-images');
-      const images = JSON.parse(imagesJson);
-      
-      openImageModal(imageSrc, index, images);
+  function canTransitionDisplay() {
+    if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+    if (!window.CSS || !CSS.supports || !CSS.supports('transition-behavior', 'allow-discrete') || !document.body) {
+      return false;
+    }
+    var probe = document.createElement('div');
+    probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+    document.body.appendChild(probe);
+    getComputedStyle(probe).display;
+    probe.style.display = 'none';
+    supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+    probe.remove();
+    return supportsDisplayTransition;
+  }
+
+  function supportsTopLayerExit() {
+    return Boolean(window.CSS && CSS.supports && CSS.supports('overlay', 'auto') && canTransitionDisplay());
+  }
+
+  function closeTopLayer(dialog) {
+    if (!dialog || !dialog.open) return;
+    if (supportsTopLayerExit()) {
+      dialog.close();
+      return;
+    }
+    if (dialog.hasAttribute('data-closing')) return;
+    dialog.setAttribute('data-closing', '');
+    var animations = typeof dialog.getAnimations === 'function'
+      ? dialog.getAnimations({ subtree: true })
+      : [];
+    if (animations.length === 0) {
+      dialog.removeAttribute('data-closing');
+      dialog.close();
+      return;
+    }
+    Promise.race([
+      Promise.allSettled(animations.map(function(a) { return a.finished; })),
+      new Promise(function(resolve) { setTimeout(resolve, 600); })
+    ]).then(function() {
+      if (!dialog.hasAttribute('data-closing')) return;
+      dialog.removeAttribute('data-closing');
+      if (dialog.open) dialog.close();
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    var modal = document.getElementById('imageModal');
+    var modalImg = document.getElementById('modalImage');
+    var counter = document.getElementById('imageCounter');
+    var closeBtn = document.getElementById('closeModalBtn');
+    var prevBtn = document.getElementById('prevBtn');
+    var nextBtn = document.getElementById('nextBtn');
+
+    if (!modal || !modalImg) return;
+
+    function updateImageCounter() {
+      counter.textContent = (currentImageIndex + 1) + ' / ' + currentImages.length;
+      modalImg.alt = 'Moments 图片预览 (' + (currentImageIndex + 1) + ' / ' + currentImages.length + ')';
+    }
+
+    function updateNavButtons() {
+      var hideNav = currentImages.length <= 1;
+      prevBtn.hidden = hideNav;
+      nextBtn.hidden = hideNav;
+    }
+
+    function openImageModal(imageSrc, index, images) {
+      currentImageIndex = parseInt(index, 10) || 0;
+      currentImages = images;
+      modal.removeAttribute('data-closing');
+      modalImg.src = imageSrc;
+      updateImageCounter();
+      updateNavButtons();
+      if (!modal.open) {
+        modal.showModal();
+      }
+    }
+
+    function changeImage(direction) {
+      if (currentImages.length <= 1) return;
+      currentImageIndex = (currentImageIndex + direction + currentImages.length) % currentImages.length;
+      modalImg.src = currentImages[currentImageIndex];
+      updateImageCounter();
+    }
+
+    document.querySelectorAll('.moment-image').forEach(function(imageBtn) {
+      imageBtn.addEventListener('click', function() {
+        var imageSrc = this.getAttribute('data-src');
+        var index = this.getAttribute('data-index');
+        var imagesContainer = this.closest('.moment-images');
+        var images = Array.from(imagesContainer.querySelectorAll('.moment-image')).map(function(btn) {
+          return btn.getAttribute('data-src');
+        });
+        openImageModal(imageSrc, index, images);
+      });
+    });
+
+    closeBtn.addEventListener('click', function() {
+      closeTopLayer(modal);
+    });
+
+    prevBtn.addEventListener('click', function() {
+      changeImage(-1);
+    });
+
+    nextBtn.addEventListener('click', function() {
+      changeImage(1);
+    });
+
+    // Animate exit on native cancel (Esc / closedby light dismiss) when top-layer exit fallback is needed
+    modal.addEventListener('cancel', function(event) {
+      if (!supportsTopLayerExit()) {
+        event.preventDefault();
+        closeTopLayer(modal);
+      }
+    });
+
+    // Fallback for browsers without <dialog closedby="any"> support (e.g. Safari)
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      var isOutside = function(e) {
+        var rect = modal.getBoundingClientRect();
+        return (
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom
+        );
+      };
+      var pressedOutside = false;
+      modal.addEventListener('pointerdown', function(e) {
+        pressedOutside = e.target === modal && isOutside(e);
+      });
+      modal.addEventListener('pointerup', function(e) {
+        if (pressedOutside && e.target === modal && isOutside(e)) {
+          closeTopLayer(modal);
+        }
+        pressedOutside = false;
+      });
+    }
+
+    // Keyboard image navigation while dialog is open (Escape is handled natively by <dialog>)
+    modal.addEventListener('keydown', function(event) {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        changeImage(-1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        changeImage(1);
+      }
     });
   });
-});
-
-function openImageModal(imageSrc, index, images) {
-  currentImageIndex = parseInt(index);
-  currentImages = images;
-  
-  const modal = document.getElementById('imageModal');
-  const modalImg = document.getElementById('modalImage');
-  const counter = document.getElementById('imageCounter');
-  
-  modal.style.display = 'block';
-  modalImg.src = imageSrc;
-  
-  updateImageCounter();
-  updateNavButtons();
-}
-
-function closeImageModal() {
-  document.getElementById('imageModal').style.display = 'none';
-}
-
-function changeImage(direction) {
-  currentImageIndex += direction;
-  
-  if (currentImageIndex >= currentImages.length) {
-    currentImageIndex = 0;
-  } else if (currentImageIndex < 0) {
-    currentImageIndex = currentImages.length - 1;
-  }
-  
-  const modalImg = document.getElementById('modalImage');
-  modalImg.src = currentImages[currentImageIndex];
-  
-  updateImageCounter();
-}
-
-function updateImageCounter() {
-  const counter = document.getElementById('imageCounter');
-  counter.textContent = `${currentImageIndex + 1} / ${currentImages.length}`;
-}
-
-function updateNavButtons() {
-  const prevBtn = document.getElementById('prevBtn');
-  const nextBtn = document.getElementById('nextBtn');
-  
-  if (currentImages.length <= 1) {
-    prevBtn.style.display = 'none';
-    nextBtn.style.display = 'none';
-  } else {
-    prevBtn.style.display = 'block';
-    nextBtn.style.display = 'block';
-  }
-}
-
-// Close modal when clicking outside of image
-window.onclick = function(event) {
-  const modal = document.getElementById('imageModal');
-  if (event.target == modal) {
-    closeImageModal();
-  }
-}
-
-// Keyboard navigation
-document.addEventListener('keydown', function(event) {
-  const modal = document.getElementById('imageModal');
-  if (modal.style.display === 'block') {
-    switch(event.key) {
-      case 'Escape':
-        closeImageModal();
-        break;
-      case 'ArrowLeft':
-        changeImage(-1);
-        break;
-      case 'ArrowRight':
-        changeImage(1);
-        break;
-    }
-  }
-});
+})();
 </script>

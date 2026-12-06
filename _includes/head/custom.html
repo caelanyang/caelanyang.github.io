@@ -1,71 +1,93 @@
+<meta name="color-scheme" content="light dark">
+
 <!-- Theme Styles -->
 <link rel="stylesheet" href="{{ '/assets/css/themes.css' | relative_url }}">
 
+<!-- Synchronous FOUC-prevention script: applies saved theme before first paint -->
 <script>
 (function() {
-  // Initialize theme on page load
-  document.addEventListener('DOMContentLoaded', function() {
-    const savedTheme = localStorage.getItem('theme') || 'default';
-    applyTheme(savedTheme);
-    initThemeSwitcher();
-  });
+  var DARK_THEMES = { dark: true, neon: true };
+  var colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+
+  function applyThemeToDocument(themeName) {
+    var resolved = themeName || 'default';
+    var root = document.documentElement;
+    root.className = root.className.replace(/\btheme-[\w-]+\b/g, '').trim();
+    if (resolved !== 'default') {
+      root.classList.add('theme-' + resolved);
+    }
+    if (colorSchemeMeta) {
+      colorSchemeMeta.content = DARK_THEMES[resolved] ? 'dark' : 'light';
+    }
+  }
+
+  var initialTheme = 'default';
+  try {
+    initialTheme = localStorage.getItem('theme') || 'default';
+  } catch (_) {}
+  applyThemeToDocument(initialTheme);
+
+  function syncActiveOption(themeName) {
+    var selector = document.getElementById('theme-selector');
+    if (!selector) return;
+    var options = selector.querySelectorAll('.theme-option');
+    options.forEach(function(opt) {
+      var isCurrent = opt.getAttribute('data-theme') === themeName;
+      opt.classList.toggle('active', isCurrent);
+      opt.setAttribute('aria-pressed', String(isCurrent));
+    });
+  }
 
   function applyTheme(themeName) {
-    // Remove all theme classes
-    document.body.className = document.body.className.replace(/theme-\w+/g, '');
-    
-    // Add new theme class (except for default)
-    if (themeName !== 'default') {
-      document.body.classList.add('theme-' + themeName);
-    }
-
-    // Save to localStorage
-    localStorage.setItem('theme', themeName);
+    var resolved = themeName || 'default';
+    applyThemeToDocument(resolved);
+    try {
+      localStorage.setItem('theme', resolved);
+    } catch (_) {}
+    syncActiveOption(resolved);
   }
 
   function initThemeSwitcher() {
-    const toggleButton = document.getElementById('theme-toggle');
-    const selector = document.getElementById('theme-selector');
-    const options = selector.querySelectorAll('.theme-option');
-    
+    var toggleButton = document.getElementById('theme-toggle');
+    var selector = document.getElementById('theme-selector');
     if (!toggleButton || !selector) return;
 
-    // Toggle selector visibility
-    toggleButton.addEventListener('click', function(e) {
-      e.stopPropagation();
-      selector.classList.toggle('active');
-    });
-
-    // Handle theme selection
-    options.forEach(option => {
-      option.addEventListener('click', function(e) {
-        e.stopPropagation();
-        const theme = this.getAttribute('data-theme');
+    var options = selector.querySelectorAll('.theme-option');
+    options.forEach(function(option) {
+      option.addEventListener('click', function() {
+        var theme = this.getAttribute('data-theme');
         applyTheme(theme);
-        selector.classList.remove('active');
-        
-        // Update active state
-        options.forEach(opt => opt.classList.remove('active'));
-        this.classList.add('active');
+        if (typeof selector.hidePopover === 'function') {
+          selector.hidePopover();
+        }
+        toggleButton.focus();
       });
     });
 
-    // Close selector when clicking outside
-    document.addEventListener('click', function(event) {
-      if (!toggleButton.contains(event.target) && !selector.contains(event.target)) {
-        selector.classList.remove('active');
-      }
-    });
-
-    // Set initial active state
-    const currentTheme = localStorage.getItem('theme') || 'default';
-    const currentOption = selector.querySelector(`[data-theme="${currentTheme}"]`);
-    if (currentOption) {
-      currentOption.classList.add('active');
-    }
+    var currentTheme = 'default';
+    try {
+      currentTheme = localStorage.getItem('theme') || 'default';
+    } catch (_) {}
+    syncActiveOption(currentTheme);
   }
 
-  // Make functions available globally if needed
+  document.addEventListener('DOMContentLoaded', initThemeSwitcher);
+
+  window.addEventListener('storage', function(event) {
+    if (event.key === 'theme') {
+      var nextTheme = event.newValue || 'default';
+      applyThemeToDocument(nextTheme);
+      syncActiveOption(nextTheme);
+    }
+  });
+
   window.applyTheme = applyTheme;
 })();
+</script>
+
+<!-- Conditionally polyfill Popover API only in browsers lacking native support -->
+<script type="module">
+  if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+    import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js');
+  }
 </script>
